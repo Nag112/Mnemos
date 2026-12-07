@@ -3,16 +3,27 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from mnemos.app import create_app
-from mnemos.config import Settings, load_settings
+from mnemos.config import EmbedConfig, QdrantConfig, RerankConfig, Settings, load_settings
 
 
-def test_health_ok_without_backing_services():
-    client = TestClient(create_app(Settings()))
-    response = client.get("/health")
+def _offline(tmp_path: Path) -> Settings:
+    return Settings(
+        data_dir=str(tmp_path / "data"),
+        qdrant=QdrantConfig(path=str(tmp_path / "qdrant")),
+        embed=EmbedConfig(url="http://127.0.0.1:9/v1", timeout_s=0.2),
+        rerank=RerankConfig(url="http://127.0.0.1:9", timeout_s=0.2),
+    )
+
+
+def test_health_ok_without_backing_services(tmp_path: Path):
+    with TestClient(create_app(_offline(tmp_path))) as client:
+        response = client.get("/health")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
     assert body["service"] == "mnemos"
+    assert body["embedder"] == "local"
+    assert body["qdrant"] == "local"
 
 
 def test_example_config_loads():

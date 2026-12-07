@@ -2,21 +2,41 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
 
 from mnemos import __version__
+from mnemos.api import router
 from mnemos.auth import install_auth
 from mnemos.config import Settings
+from mnemos.runtime import Runtime
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(title="Mnemos", version=__version__)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.runtime = Runtime(settings)
+        yield
+        app.state.runtime.close()
+
+    app = FastAPI(title="Mnemos", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     install_auth(app, settings)
+    app.include_router(router)
 
     @app.get("/health")
-    def health() -> dict:
-        return {"status": "ok", "service": "mnemos", "version": __version__}
+    def health(request: Request) -> dict:
+        runtime: Runtime = request.app.state.runtime
+        return {
+            "status": "ok",
+            "service": "mnemos",
+            "version": __version__,
+            "qdrant": runtime.store.mode,
+            "embedder": runtime.embedder.mode,
+            "reranker": runtime.reranker.mode,
+        }
 
     return app

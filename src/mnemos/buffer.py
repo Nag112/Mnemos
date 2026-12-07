@@ -79,6 +79,14 @@ class Buffer:
                 created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_samples_pattern ON pattern_samples (bank, pattern, day);
+            CREATE TABLE IF NOT EXISTS injections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                bank TEXT NOT NULL,
+                query TEXT NOT NULL,
+                memory_ids TEXT NOT NULL,
+                latency_ms INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS review_flags (
                 memory_id TEXT PRIMARY KEY,
                 bank TEXT NOT NULL,
@@ -250,6 +258,16 @@ class Buffer:
             (bank, pattern),
         ).fetchall()
         return [row["day"] for row in rows]
+
+    def log_injection(self, bank: str, query: str, memory_ids: list[str], latency_ms: int) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO injections (bank, query, memory_ids, latency_ms, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (bank, query, ",".join(memory_ids), latency_ms, _utc_now()),
+            )
 
     def flag(self, memory_id: str, bank: str, reason: str, at: str) -> None:
         with self._lock:
