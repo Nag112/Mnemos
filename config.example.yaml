@@ -1,0 +1,79 @@
+server:
+  host: 0.0.0.0
+  port: 8890
+
+data_dir: ./data
+
+# Dev tokens. Replace before anything on the LAN can reach this port.
+keys:
+  - name: hermes
+    token: hermes-dev-key
+    banks: [hermes]
+    scope: agent
+  - name: admin
+    token: admin-dev-key
+    banks: ["*"]
+    scope: admin
+
+banks:
+  hermes:
+    user_name: Charan
+    timezone: Asia/Kolkata
+    day_ends_at_hour: 4
+
+qdrant:
+  url: null
+  path: ./data/qdrant
+
+models:
+  embed:
+    url: http://127.0.0.1:9099/v1
+    model: google/embeddinggemma-2
+    local_fallback: true
+    local_dim: 384
+  rerank:
+    url: http://127.0.0.1:9098
+    model: BAAI/bge-reranker-large
+    local_fallback: true
+  writer:
+    url: http://127.0.0.1:4000/v1
+    model: qwen4-35b-a3b
+    key_env: LITELLM_MASTER_KEY
+    fallback: qwen4exp
+    local_fallback: true
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: false
+
+episodes:
+  idle_minutes: 20
+  max_turns: 16
+  context_turns: 4
+  max_attempts: 8
+  raw_turn_keep_days: 3
+
+recall:
+  dense_k: 40
+  sparse_k: 40
+  rerank_threshold: 0.25
+  max_items: 12
+  max_tokens: 600
+  event_half_life_days: 90
+  note_half_life_days: 1
+  query_rewrite: false
+
+consolidate:
+  similar_cosine: 0.85
+  neighbours: 8
+  duplicate_cosine: 0.92
+
+habits:
+  min_days: 5
+  refresh_days: 7
+  keep_days: 30
+
+maintenance:
+  hour: 3
+  minute: 0
+  stale_days: 180
+  stale_importance_max: 2
