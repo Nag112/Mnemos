@@ -249,6 +249,12 @@ class Buffer:
             for row in rows
         ]
 
+    def pattern_keys(self) -> list[tuple[str, str]]:
+        rows = self._conn.execute(
+            "SELECT DISTINCT bank, pattern FROM pattern_samples ORDER BY bank, pattern"
+        ).fetchall()
+        return [(row["bank"], row["pattern"]) for row in rows]
+
     def distinct_sample_days(self, bank: str, pattern: str) -> list[str]:
         rows = self._conn.execute(
             """
