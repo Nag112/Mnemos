@@ -11,6 +11,7 @@ from mnemos import __version__
 from mnemos.api import router
 from mnemos.auth import install_auth
 from mnemos.config import Settings
+from mnemos.mcp_server import router as mcp_router
 from mnemos.metrics import CONTENT_TYPE, render as render_metrics
 from mnemos.runtime import Runtime
 
@@ -28,6 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     install_auth(app, settings)
     app.include_router(router)
+    app.include_router(mcp_router)
 
     @app.get("/metrics")
     def metrics(request: Request) -> Response:
