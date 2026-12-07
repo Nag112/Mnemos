@@ -43,7 +43,7 @@ def extract_local(
     known_texts: list[str],
 ) -> list[Candidate]:
     zone = ZoneInfo(timezone_name)
-    known = {text.strip().lower() for text in known_texts}
+    _ = known_texts  # duplicates fall through to consolidation, which confirms the existing memory
     by_subject: dict[str, Candidate] = {}
     for at, raw in user_turns:
         for sentence in _sentences(raw):
@@ -56,8 +56,6 @@ def extract_local(
                 user_name=user_name,
             )
             if candidate is None:
-                continue
-            if candidate.text.strip().lower() in known:
                 continue
             by_subject[candidate.subject or candidate.text] = candidate
     return list(by_subject.values())
@@ -119,9 +117,12 @@ def _third_person(text: str, name: str) -> str:
 
 
 def _subject(text: str) -> str:
-    match = re.search(r"(?i)\bfor ([a-z0-9][a-z0-9 \-]{1,40}?)(?=,|:|\s)", text)
+    match = re.search(r"(?i)^for ([a-z0-9][a-z0-9 \-]{1,40}?)(?=,|:)", text)
     if match:
         return _singular(match.group(1).strip())
+    match = re.search(r"(?i)^the ([a-z0-9-]+)\b", text)
+    if match:
+        return match.group(1).lower()
     match = re.search(r"(?i)travel(?:ing|ling)? to ([A-Za-z]+)", text)
     if match:
         return match.group(1).lower()
@@ -223,5 +224,14 @@ def _classify(text: str, *, at: datetime, zone: ZoneInfo, day_ends_at_hour: int,
             importance=3,
             category="event",
             occurred_at=_occurred(text, zone),
+        )
+    if len(text.split()) >= 6:
+        return Candidate(
+            text=text,
+            tier="fact",
+            subject=subject or "fact",
+            entities=entities,
+            importance=3,
+            category="world",
         )
     return None

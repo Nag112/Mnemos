@@ -6,15 +6,12 @@ import json
 import os
 import re
 from datetime import datetime
-from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 import httpx
 
+from mnemos.consolidate import keep
 from mnemos.extract import Candidate, extract_local
-from mnemos.records import Memory
 from mnemos.search import hybrid_search
-from mnemos.sparse import sparse_vector
 from mnemos.validate import rejection
 
 _SYSTEM = """You write memories for a long-term store. Return a JSON array only.
@@ -37,7 +34,6 @@ def write_episode(runtime, job) -> tuple[list[str], str]:
     if not turns:
         return [], ""
     bank = runtime.settings.bank(job.bank)
-    zone = ZoneInfo(bank.timezone)
     user_turns = [(_parse(turn.at), turn.user_text) for turn in turns]
     summary = "\n".join(text for _at, text in user_turns)
     now = _parse(turns[-1].at)
@@ -59,20 +55,9 @@ def write_episode(runtime, job) -> tuple[list[str], str]:
     for candidate in candidates:
         if rejection(candidate.text, tier=candidate.tier, expires_at=candidate.expires_at, now=now):
             continue
-        memory = _memory(job, candidate, learned_at=now, agent=turns[-1].agent, turn_ids=job.turn_ids)
-        dense = runtime.embedder.embed_one(memory.text)
-        indices, values = sparse_vector(memory.text)
-        with runtime.lock:
-            runtime.store.upsert_memory(memory, dense, indices, values)
-        if memory.pattern:
-            runtime.buffer.add_sample(
-                bank=job.bank,
-                pattern=memory.pattern,
-                day=now.astimezone(zone).date().isoformat(),
-                text=memory.text,
-                note_id=memory.id,
-            )
-        ids.append(memory.id)
+        memory_id = keep(runtime, job, candidate, now)
+        if memory_id:
+            ids.append(memory_id)
     return ids, summary
 
 
@@ -89,28 +74,6 @@ def _known(runtime, bank: str, summary: str, now: datetime):
         )[:12]
     except Exception:
         return []
-
-
-def _memory(job, candidate: Candidate, *, learned_at: datetime, agent: str, turn_ids: list[int]) -> Memory:
-    return Memory(
-        id=str(uuid4()),
-        bank=job.bank,
-        text=candidate.text,
-        tier=candidate.tier,  # type: ignore[arg-type]
-        category=candidate.category,
-        subject=candidate.subject,
-        entities=candidate.entities,
-        importance=candidate.importance,
-        learned_at=learned_at,
-        occurred_at=candidate.occurred_at,
-        expires_at=candidate.expires_at,
-        pattern=candidate.pattern,
-        source={
-            "agent": agent,
-            "episode_id": job.episode_id,
-            "turn_ids": turn_ids,
-        },
-    )
 
 
 def _from_model(runtime, job, turns, known, user_name: str) -> list[Candidate] | None:
