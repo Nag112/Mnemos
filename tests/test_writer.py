@@ -58,6 +58,7 @@ def test_episode_keeps_a_fact_and_a_dated_event_without_the_assistant(tmp_path: 
         assert "Charan wants" in fact.text
         assert "balaclava" in fact.text.lower()
         assert fact.subject == "balaclava"
+        assert fact.entities == []
         assert "2026-12-08" in event.text
         assert "2026-12-12" in event.text
         assert "Hyderabad" in event.text

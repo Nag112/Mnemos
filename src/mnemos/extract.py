@@ -139,7 +139,18 @@ def _singular(phrase: str) -> str:
 
 
 def _entities(text: str, user_name: str) -> list[str]:
-    skip = {user_name.lower(), "on", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+    skip = {
+        user_name.lower(),
+        "on",
+        "for",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    }
     found = []
     for match in re.finditer(r"\b[A-Z][a-z]+(?:\s[A-Z][a-z]+)?\b", text):
         token = match.group(0)
