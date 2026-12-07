@@ -28,11 +28,14 @@ class Runtime:
         dim = len(self.embedder.embed_one("mnemos"))
         self.store.ensure(dim)
         from mnemos.episodes import EpisodeService
+        from mnemos.maintenance import MaintenanceScheduler
 
         self.episodes = EpisodeService(self)
+        self.maintenance = MaintenanceScheduler(self)
 
     def close(self) -> None:
         self.episodes.stop()
+        self.maintenance.stop()
         self.embedder.close()
         self.reranker.close()
         self.store.close()
