@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from mnemos.buffer import Buffer
@@ -23,10 +24,15 @@ class Runtime:
             self.store = Store(path=str(_abs(settings.qdrant.path)))
         self.embedder = Embedder(settings.embed)
         self.reranker = Reranker(settings.rerank)
+        self.lock = threading.Lock()
         dim = len(self.embedder.embed_one("mnemos"))
         self.store.ensure(dim)
+        from mnemos.episodes import EpisodeService
+
+        self.episodes = EpisodeService(self)
 
     def close(self) -> None:
+        self.episodes.stop()
         self.embedder.close()
         self.reranker.close()
         self.store.close()

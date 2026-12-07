@@ -80,8 +80,23 @@ def append_turn(bank: str, body: TurnIn, request: Request) -> dict:
         user_text=scrub(body.user),
         assistant_text=scrub(body.assistant),
     )
+    runtime.episodes.after_append(turn)
     open_turns = len(runtime.buffer.open_turns(bank, body.session_id))
     return {"turn_id": turn.id, "open_turns": open_turns}
+
+
+class FlushIn(BaseModel):
+    session_id: str | None = None
+
+
+@router.post("/episodes/flush")
+def flush_episodes(bank: str, request: Request, body: FlushIn | None = None) -> dict:
+    _require_bank(request, bank)
+    runtime = request.app.state.runtime
+    session_id = body.session_id if body else None
+    runtime.episodes.flush(bank, session_id)
+    runtime.episodes.drain()
+    return {"status": "flushed", "session_id": session_id}
 
 
 @router.post("/context")
