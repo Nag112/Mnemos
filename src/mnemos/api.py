@@ -9,8 +9,17 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from mnemos.recall import run_recall
+from mnemos.scrub import scrub
 
 router = APIRouter(prefix="/v1/default/banks/{bank}")
+
+
+class TurnIn(BaseModel):
+    session_id: str
+    agent: str = ""
+    at: datetime
+    user: str
+    assistant: str = ""
 
 
 class ContextIn(BaseModel):
@@ -56,6 +65,23 @@ def _public_memory(item) -> dict:
         "occurred_at": memory.occurred_at.isoformat() if memory.occurred_at else None,
         "score": round(item.score, 4),
     }
+
+
+@router.post("/turns", status_code=202)
+def append_turn(bank: str, body: TurnIn, request: Request) -> dict:
+    _require_bank(request, bank)
+    runtime = request.app.state.runtime
+    principal = request.state.principal
+    turn = runtime.buffer.append_turn(
+        bank=bank,
+        session_id=body.session_id,
+        agent=principal.name,
+        at=body.at.isoformat(),
+        user_text=scrub(body.user),
+        assistant_text=scrub(body.assistant),
+    )
+    open_turns = len(runtime.buffer.open_turns(bank, body.session_id))
+    return {"turn_id": turn.id, "open_turns": open_turns}
 
 
 @router.post("/context")
