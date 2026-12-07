@@ -141,8 +141,9 @@ class EpisodeService:
         hook = getattr(self.runtime, "episode_hook", None)
         if hook is not None:
             hook(job)
-        turns = [self.runtime.buffer.get_turn(turn_id) for turn_id in job.turn_ids]
-        summary = " ".join(turn.user_text for turn in turns if turn)[:2000]
+        from mnemos.writer import write_episode
+
+        memory_ids, summary = write_episode(self.runtime, job)
         dense = self.runtime.embedder.embed_one(summary or "empty episode")
         self.runtime.store.upsert_episode(
             job.episode_id,
@@ -154,7 +155,7 @@ class EpisodeService:
                 "trigger": job.trigger,
                 "turn_ids": job.turn_ids,
                 "context_turn_ids": job.context_ids,
-                "memory_ids": [],
+                "memory_ids": memory_ids,
                 "summary": summary[:500],
                 "created_at": datetime.now(timezone.utc).isoformat(),
             },

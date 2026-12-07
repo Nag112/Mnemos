@@ -24,7 +24,7 @@ class Runtime:
             self.store = Store(path=str(_abs(settings.qdrant.path)))
         self.embedder = Embedder(settings.embed)
         self.reranker = Reranker(settings.rerank)
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         dim = len(self.embedder.embed_one("mnemos"))
         self.store.ensure(dim)
         from mnemos.episodes import EpisodeService
