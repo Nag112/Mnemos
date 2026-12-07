@@ -126,7 +126,13 @@ class EpisodeService:
             with self.runtime.lock:
                 self._persist(job)
                 self.runtime.buffer.mark_done(job.turn_ids)
+            from mnemos.metrics import WRITER_CALLS
+
+            WRITER_CALLS.labels("ok").inc()
         except Exception:
+            from mnemos.metrics import WRITER_CALLS
+
+            WRITER_CALLS.labels("error").inc()
             self.runtime.buffer.release_claim(job.turn_ids)
             refreshed = [self.runtime.buffer.get_turn(turn_id) for turn_id in job.turn_ids]
             limit = self.runtime.settings.episodes.max_attempts

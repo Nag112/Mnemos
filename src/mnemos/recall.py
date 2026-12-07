@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from mnemos.config import Settings
+from mnemos.metrics import RECALL_CANDIDATES, RECALL_ITEMS, RECALL_LATENCY
 from mnemos.embed import Embedder
 from mnemos.format import render_block
 from mnemos.rank import final_score, select_memories
@@ -58,6 +59,7 @@ def run_recall(
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
     text = build_query(query, recent)
+    search_started = time.perf_counter()
     candidates = hybrid_search(
         store,
         embedder,
@@ -72,7 +74,11 @@ def run_recall(
     directives = [] if tiers else active_directives(store, bank)
     directive_ids = {memory.id for memory in directives}
     ranked_pool = [memory for memory in candidates if memory.id not in directive_ids]
+    RECALL_LATENCY.labels("search").observe(time.perf_counter() - search_started)
+    RECALL_CANDIDATES.observe(len(candidates))
+    rerank_started = time.perf_counter()
     reranked = reranker.score(text, ranked_pool)
+    RECALL_LATENCY.labels("rerank").observe(time.perf_counter() - rerank_started)
     scored = [
         (
             memory,
@@ -112,4 +118,6 @@ def run_recall(
     if inject:
         memories = [ScoredMemory(memory, 1.0) for memory in directives] + memories
     elapsed = int((time.perf_counter() - started) * 1000)
+    RECALL_LATENCY.labels("total").observe(elapsed / 1000)
+    RECALL_ITEMS.observe(len(memories))
     return Recall(block=block, memories=memories, latency_ms=elapsed, candidates=len(candidates))

@@ -21,9 +21,12 @@ _NEGATION = re.compile(r"\b(not|no|never|isn't|aren't|doesn't|don't)\b", re.IGNO
 
 
 def keep(runtime, job, candidate: Candidate, now: datetime) -> str | None:
+    from mnemos.metrics import MEMORY_ACTIONS
+
     neighbours = _neighbours(runtime, job.bank, candidate, now)
     target, score = _closest(runtime, candidate, neighbours)
     action = _action(candidate, target, score, runtime.settings.consolidate)
+    MEMORY_ACTIONS.labels(action).inc()
     if action == "add":
         return _insert(runtime, job, candidate, now, supersedes=[])
     if action == "drop" or target is None:
