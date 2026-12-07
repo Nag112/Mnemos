@@ -367,3 +367,118 @@ def export_bank(bank: str, request: Request) -> dict:
             for memory in memories
         ],
     }
+
+
+class RetainItem(BaseModel):
+    content: str
+    context: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    timestamp: datetime | None = None
+
+
+class RetainIn(BaseModel):
+    items: list[RetainItem] | None = None
+    text: str | None = None
+
+
+class ImportIn(BaseModel):
+    memories: list[dict]
+
+
+@router.post("/memories")
+def retain(bank: str, body: RetainIn, request: Request) -> dict:
+    """Hindsight retain. Text goes through the writer; the raw transcript is not stored."""
+    settings = _require_bank(request, bank)
+    runtime = request.app.state.runtime
+    items = list(body.items or [])
+    if body.text:
+        items.append(RetainItem(content=body.text))
+    if not items:
+        raise HTTPException(status_code=400, detail="no items")
+    session_id = f"retain-{uuid4().hex[:8]}"
+    principal = request.state.principal
+    for item in items:
+        at = _now(settings, bank, item.timestamp)
+        turn = runtime.buffer.append_turn(
+            bank=bank,
+            session_id=session_id,
+            agent=principal.name,
+            at=at.isoformat(),
+            user_text=scrub(item.content),
+            assistant_text=scrub(item.context or ""),
+        )
+        runtime.episodes.after_append(turn)
+    runtime.episodes.flush(bank, session_id)
+    runtime.episodes.drain()
+    stored = []
+    for episode in runtime.store.scroll_episodes(bank):
+        if episode.get("session_id") != session_id:
+            continue
+        for memory_id in episode.get("memory_ids") or []:
+            memory = runtime.store.get_memory(memory_id)
+            if memory is not None:
+                stored.append(_dump(memory))
+    return {"memories": stored}
+
+
+@router.post("/import")
+def import_memories(bank: str, body: ImportIn, request: Request) -> dict:
+    _require_bank(request, bank)
+    _require_admin(request)
+    from mnemos.consolidate import keep
+    from mnemos.extract import Candidate
+
+    runtime = request.app.state.runtime
+    now = _now(runtime.settings, bank, None)
+    ids = []
+
+    class _Job:
+        episode_id = f"import-{uuid4().hex[:8]}"
+        turn_ids: list[int] = []
+
+        def __init__(self, bank_name: str):
+            self.bank = bank_name
+
+    job = _Job(bank)
+    for item in body.memories:
+        candidate = Candidate(
+            text=str(item.get("text") or "").strip(),
+            tier=str(item.get("tier") or "fact"),
+            subject=str(item.get("subject") or ""),
+            entities=list(item.get("entities") or []),
+            importance=int(item.get("importance") or 3),
+            category=str(item.get("category") or "imported"),
+        )
+        if not candidate.text:
+            continue
+        memory_id = keep(runtime, job, candidate, now)
+        if memory_id:
+            ids.append(memory_id)
+    return {"imported": ids}
+
+
+@router.get("/episodes/{episode_id}")
+def get_episode(bank: str, episode_id: str, request: Request) -> dict:
+    _require_bank(request, bank)
+    runtime = request.app.state.runtime
+    episode = runtime.store.get_episode(episode_id)
+    if episode is None or episode.get("bank") != bank:
+        raise HTTPException(status_code=404, detail="unknown episode")
+    turns = []
+    for turn_id in episode.get("turn_ids") or []:
+        turn = runtime.buffer.get_turn(int(turn_id))
+        if turn is not None:
+            turns.append(
+                {
+                    "id": turn.id,
+                    "at": turn.at,
+                    "user": turn.user_text,
+                    "assistant": turn.assistant_text,
+                }
+            )
+    memories = []
+    for memory_id in episode.get("memory_ids") or []:
+        memory = runtime.store.get_memory(memory_id)
+        if memory is not None:
+            memories.append(_dump(memory))
+    return {"episode": episode, "turns": turns, "memories": memories}
