@@ -1,0 +1,22 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+    volumes:
+      - qdrant:/qdrant/storage
+
+  mnemos:
+    build: .
+    ports:
+      - "8890:8890"
+    volumes:
+      - mnemos:/data/mnemos
+      - ./config.docker.yaml:/data/mnemos/config.yaml:ro
+    depends_on:
+      - qdrant
+
+volumes:
+  qdrant:
+  mnemos:

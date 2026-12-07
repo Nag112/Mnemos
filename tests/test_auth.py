@@ -40,4 +40,4 @@ def test_missing_or_wrong_key_is_401_and_other_bank_is_403(tmp_path: Path):
         admin = {"Authorization": "Bearer admin-dev-key"}
         assert client.get("/v1/default/banks/vision/not-a-route", headers=admin).status_code == 404
         assert client.post("/mcp/admin", headers=hermes).status_code == 403
-        assert client.post("/mcp/admin", headers=admin).status_code == 404
+        assert client.post("/mcp/admin", headers=admin).status_code == 400
