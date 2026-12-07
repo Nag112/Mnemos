@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mnemos review</title>
+  <style>
+    :root { --paper: #f3ecdf; --ink: #1e1a16; --muted: #5e564c; --rule: #d7c7b2; --teal: #0e5c57; --warn: #8c2f2f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: Palatino, "Iowan Old Style", Georgia, serif; }
+    main { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+    h1 { font-weight: 500; font-size: 2rem; letter-spacing: -0.03em; margin: 0; }
+    .lede { color: var(--muted); margin: 0.35rem 0 1.25rem; }
+    form, .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+    input, select, button { font: inherit; font-size: 1rem; padding: 0.45rem 0.65rem; border: 1px solid var(--rule); background: #fffdf8; color: var(--ink); }
+    button { background: var(--teal); color: #f6f3ec; border-color: var(--teal); cursor: pointer; }
+    button.quiet { background: transparent; color: var(--ink); }
+    button.warn { background: transparent; color: var(--warn); border-color: var(--warn); }
+    .card { border-top: 1px solid var(--rule); padding: 0.85rem 0 1rem; }
+    .text { font-size: 1.15rem; line-height: 1.45; margin: 0.2rem 0 0.45rem; }
+    .meta { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 0.78rem; color: var(--muted); }
+    .status { color: var(--muted); padding: 0.5rem 0; }
+    .error { color: var(--warn); }
+    .actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    @media (max-width: 640px) {
+      form, .filters, .actions { flex-direction: column; }
+      input, select, button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Memory ledger</h1>
+    <p class="lede">Review what Mnemos kept for a bank. Invalidate is reversible. Delete is not, and only the admin key can do it.</p>
+    <form id="gate">
+      <input id="token" type="password" placeholder="Bearer token" autocomplete="off" />
+      <input id="bank" value="hermes" aria-label="Bank" />
+      <button type="submit">Open bank</button>
+    </form>
+    <div class="filters">
+      <select id="tier">
+        <option value="">Any tier</option>
+        <option>fact</option><option>event</option><option>note</option><option>habit</option><option>directive</option>
+      </select>
+      <select id="status">
+        <option value="">Any status</option>
+        <option>active</option><option>superseded</option><option>invalidated</option><option>expired</option>
+      </select>
+      <input id="subject" placeholder="Subject" />
+      <button id="apply" type="button" class="quiet">Filter</button>
+    </div>
+    <div id="out" class="status">Open a bank to read its memories.</div>
+  </main>
+  <script>
+    const out = document.querySelector("#out");
+    const tokenInput = document.querySelector("#token");
+    const bankInput = document.querySelector("#bank");
+    tokenInput.value = sessionStorage.getItem("mnemos-token") || "";
+    bankInput.value = sessionStorage.getItem("mnemos-bank") || "hermes";
+
+    function headers() {
+      return { Authorization: "Bearer " + tokenInput.value.trim(), "Content-Type": "application/json" };
+    }
+
+    async function load() {
+      const token = tokenInput.value.trim();
+      const bank = bankInput.value.trim() || "hermes";
+      if (!token) { out.className = "status"; out.textContent = "A bearer token is required."; return; }
+      sessionStorage.setItem("mnemos-token", token);
+      sessionStorage.setItem("mnemos-bank", bank);
+      out.className = "status";
+      out.textContent = "Reading the bank…";
+      const params = new URLSearchParams();
+      for (const [id, key] of [["tier", "tier"], ["status", "status"], ["subject", "subject"]]) {
+        const value = document.querySelector("#" + id).value.trim();
+        if (value) params.set(key, value);
+      }
+      const query = params.toString() ? "?" + params.toString() : "";
+      let response;
+      try {
+        response = await fetch("/v1/default/banks/" + encodeURIComponent(bank) + "/memories" + query, { headers: headers() });
+      } catch (err) {
+        out.className = "status error";
+        out.textContent = "The bank could not be reached.";
+        return;
+      }
+      if (!response.ok) {
+        out.className = "status error";
+        out.textContent = response.status === 401 ? "That token was rejected." : "The bank returned " + response.status + ".";
+        return;
+      }
+      const body = await response.json();
+      const memories = body.memories || [];
+      if (!memories.length) {
+        out.className = "status";
+        out.textContent = "Nothing in this bank matches.";
+        return;
+      }
+      out.className = "";
+      out.innerHTML = "";
+      for (const memory of memories) {
+        const card = document.createElement("article");
+        card.className = "card";
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = [memory.tier, memory.status, memory.subject, (memory.learned_at || "").slice(0, 10)].filter(Boolean).join(" · ");
+        const text = document.createElement("p");
+        text.className = "text";
+        text.textContent = memory.text;
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        if (memory.status === "active") {
+          const invalidate = document.createElement("button");
+          invalidate.type = "button";
+          invalidate.className = "quiet";
+          invalidate.textContent = "Invalidate";
+          invalidate.addEventListener("click", () => act(bank, memory.id, "PATCH", { status: "invalidated" }));
+          actions.appendChild(invalidate);
+        }
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "warn";
+        remove.textContent = "Delete";
+        remove.addEventListener("click", () => act(bank, memory.id, "DELETE"));
+        actions.appendChild(remove);
+        card.append(meta, text, actions);
+        out.appendChild(card);
+      }
+    }
+
+    async function act(bank, id, method, payload) {
+      const response = await fetch("/v1/default/banks/" + encodeURIComponent(bank) + "/memories/" + id, {
+        method,
+        headers: headers(),
+        body: payload ? JSON.stringify(payload) : undefined,
+      });
+      if (!response.ok) {
+        out.className = "status error";
+        out.textContent = response.status === 403 ? "This key cannot delete memories." : "That change failed (" + response.status + ").";
+        return;
+      }
+      load();
+    }
+
+    document.querySelector("#gate").addEventListener("submit", (event) => { event.preventDefault(); load(); });
+    document.querySelector("#apply").addEventListener("click", load);
+  </script>
+</body>
+</html>
