@@ -4,8 +4,6 @@ Self-hosted memory for AI Personal Assistant. Recall runs on every message. A co
 
 Hermes switches by pointing `memory.provider` at this service. Claude Code and other LAN agents use the MCP endpoint. Backing services (Qdrant, the embedder, the reranker, the writer model) are never called by agents directly.
 
-The build is split into Vikunja tasks `MNEM-1` … `MNEM-25`. See [BUILD.md](BUILD.md).
-
 ## Run locally
 
 No GPU and no Qdrant server are required. Embeddings, sparse vectors, and reranking fall back to local code when the model URLs are down, and Qdrant runs from `./data/qdrant`.
