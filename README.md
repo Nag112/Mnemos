@@ -1,6 +1,6 @@
 # Mnemos
 
-Self-hosted memory for Charan's agents. Recall runs on every message. A conversation is written down once, after it settles, so each memory carries its context, its outcome, and absolute dates.
+Self-hosted memory for AI Personal Assistant. Recall runs on every message. A conversation is written down once, after it settles, so each memory carries its context, its outcome, and absolute dates.
 
 Hermes switches by pointing `memory.provider` at this service. Claude Code and other LAN agents use the MCP endpoint. Backing services (Qdrant, the embedder, the reranker, the writer model) are never called by agents directly.
 
